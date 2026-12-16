@@ -6,4 +6,4 @@ data/raw/*
 storage/
 *.db
 .ipynb_checkpoints/
-runs/
+runs/.DS_Store
