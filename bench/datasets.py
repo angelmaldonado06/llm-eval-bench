@@ -1,5 +1,6 @@
 """Immutable, versioned test sets."""
 from pydantic import BaseModel, Field
+from pprint import pprint
 
 
 class TestCase(BaseModel):
@@ -16,7 +17,7 @@ def load_dataset(path: str) -> list[TestCase]:
     test_cases = []
     with open(path, encoding="utf-8") as f:
         for line in f:
-            if not line.strip():
+            if not line.strip(): #skip blank lines
                 continue
             try:
                 test_cases.append(TestCase.model_validate_json(line))
@@ -34,4 +35,4 @@ def load_dataset(path: str) -> list[TestCase]:
 
 
 if __name__ == "__main__":
-    print(load_dataset("data/golden_v1.jsonl"))
+    pprint(load_dataset("data/golden_v1.jsonl")[:2])
