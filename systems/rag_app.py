@@ -3,6 +3,7 @@ import os, sys, time
 RAG_APP_ROOT = "/Users/angelmaldonado/Documents/projects/ask-my-pdf"
 sys.path.insert(0, os.path.join(RAG_APP_ROOT, "src"))
 os.chdir(RAG_APP_ROOT)
+from app import ask
 
 # from retrieve import get_retriever
 # from generate import build_chain
@@ -33,7 +34,6 @@ os.chdir(RAG_APP_ROOT)
 
 
 
-from app import ask
 from langchain_core.tracers.context import collect_runs
 
 with collect_runs() as cb:

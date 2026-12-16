@@ -9,7 +9,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATASET = os.path.join(REPO, "data", "golden_v1.jsonl")
 CACHE = os.path.join(REPO, "runs", "cache")
 
-from bench.systems.rag_app import system  # noqa: E402
+from systems.rag_app import system  # noqa: E402
 
 test_cases = [
     t for t in load_dataset(DATASET)
