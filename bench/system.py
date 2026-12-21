@@ -1,21 +1,24 @@
-#implement RAGSystem, SystemOUtput, Chunk schemas
+#implement RAGSystem, SystemOutput, Chunk schemas
 from pydantic import BaseModel, Field
-from bench.datasets import TestCase    
+from bench.datasets import TestCase
 from abc import ABC, abstractmethod
-from langchain_core.tracers.context import collect_runs
 
-class SystemOutput(BaseModel):
-    answer: str = Field(..., description=" answer from rag app")
-    chunks: Chunk = Field(..., descripion="list of all returned chunks")
-    latency: float = Field(..., description="latency between request-response")
-    error_message: str = Field(..., description="error if the quesions crashes")
 
 class Chunk(BaseModel):
     text: str = Field(..., description="text of the chunk")
-    page: str = Field(..., description="page where the chunk was found")
+    page: int = Field(..., description="page where the chunk was found")
+
+
+class SystemOutput(BaseModel):
+    # defaults describe a crashed question: empty answer, no chunks (see 2.4)
+    answer: str = Field("", description="answer from rag app")
+    chunks: list[Chunk] = Field([], description="list of all returned chunks, in ranked order")
+    latency: float = Field(0.0, description="latency between request-response")
+    error_message: str | None = Field(None, description="error if the question crashes")
+
 
 class RAGSystem(ABC):
-    def __init__(self, name: str, app_version:str):
+    def __init__(self, name: str, app_version: str):
         self.name = name
         self.app_version = app_version
 
