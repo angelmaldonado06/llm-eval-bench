@@ -1,12 +1,3 @@
-"""Write the `Runner`  with the cache keyed by `app_version`  + question, and don't cache crashed answers (2–3 hrs)
-- the runner takes the test cases one at a time
-- for each question, it checks the cache. if this app version already ansawered this question, it reuses the saved results and skips the app
-- if not, it sends the question to the adapter. the adapter calls the rag app by direct import and gets back the answer and the retrieved chunks. it returns them in the benchs standard shape: answer, chunks and latency
-- the runner saves the result, so the next run can reuse it
-
-"""
-
-"""Run a system over a dataset, cache outputs by (system version, prompt version, input)."""
 from bench.system import RAGSystem, SystemOutput
 from bench.datasets import TestCase
 import hashlib
