@@ -1,54 +1,55 @@
+"""Write the `Runner`  with the cache keyed by `app_version`  + question, and don't cache crashed answers (2–3 hrs)
+- the runner takes the test cases one at a time
+- for each question, it checks the cache. if this app version already ansawered this question, it reuses the saved results and skips the app
+- if not, it sends the question to the adapter. the adapter calls the rag app by direct import and gets back the answer and the retrieved chunks. it returns them in the benchs standard shape: answer, chunks and latency
+- the runner saves the result, so the next run can reuse it
+
+"""
+
 """Run a system over a dataset, cache outputs by (system version, prompt version, input)."""
+from bench.system import RAGSystem, SystemOutput
+from bench.datasets import TestCase
 import hashlib
 import json
 import os
-from datetime import datetime
 
 
-def cache_key(system_version: str, prompt_version: str, question: str) -> str:
-    # any change to one of the three parts gives a new key, so old answers are never reused
-    raw = "\x1f".join([system_version, prompt_version, question]) #special separator char
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest() #file name used to store the response
+class Runner():
+    def __init__(self, system: RAGSystem, cache_dir: str = "runs/cache"):
+        self.system = system
+        # TODO: AskMyPDF does os.chdir(root) before Runner is built, so this relative "runs/cache" may land inside ask-my-pdf. Fix later (anchor to __file__).
+        self.cache_dir = os.path.abspath(cache_dir)
+        os.makedirs(self.cache_dir, exist_ok=True)
+
+    def run(self, test_cases: list[TestCase]):
+        #has the loop, the hit/miss check and the saving
+
+        outputs = {}
+        for i, test_case in enumerate(test_cases, 1):
+
+            path=self.cache_path(test_case)
+            if os.path.exists(path):
+                with open(path) as f:
+                    output = SystemOutput.model_validate(json.load(f))
+            else: 
+                try: 
+                    output = self.system.run(test_case)
+                except Exception as e:
+                    output = SystemOutput(error_message=str(e))
+                if output.error_message is None:  # crashed answers are not cached
+                    with open(path, "w") as f:
+                        f.write(output.model_dump_json())
+
+            outputs[test_case.id] = output
+
+            print(f"{i}/{len(test_cases)} {test_case.id}" + ("" if output.error_message is None else " ERROR")) #prints progress to terminal
+
+        return outputs
 
 
-def run(system, test_cases, system_version, prompt_version, dataset, cache_dir="runs/cache"):
-    # absolute, so a later os.chdir (rag_app does one) can't move the cache
-    cache_dir = os.path.abspath(cache_dir)
-    os.makedirs(cache_dir, exist_ok=True)
+    def cache_path(self, test_case: TestCase):
+        #builds the file path (app_version + question, hashed)
+        raw = "\x1f".join([self.system.app_version, test_case.question]) #special separator char
+        cache = hashlib.sha256(raw.encode("utf-8")).hexdigest() #file name used to store the response
 
-    outputs = []
-    for i, test_case in enumerate(test_cases, 1):
-        path = os.path.join(cache_dir, cache_key(system_version, prompt_version, test_case.question) + ".json")
-
-        if os.path.exists(path): #checking if the question was already answered
-            with open(path, encoding="utf-8") as f:
-                output = json.load(f)
-        else:
-            try:
-                output = system(test_case.question) # call rag system to answer the question. returns dict with answer, context, and latency
-            except Exception as e:
-                # one failed question shouldn't lose the whole run; errors are not cached so a rerun retries them
-                output = {"error": f"{e}"}
-            else:
-                with open(path, "w", encoding="utf-8") as f:
-                    json.dump(output, f, sort_keys=True)
-
-        #adding information to the output
-        output["id"] = test_case.id 
-        output["doc"] = test_case.doc
-
-        outputs.append(output) #append response to the list of all responses
-        print(f"{i}/{len(test_cases)} {test_case.id}" + (" ERROR" if "error" in output else "")) #prints progress to terminal
-
-    return {
-        "meta": {
-            "system_version": system_version,
-            "prompt_version": prompt_version,
-            "dataset": dataset,
-            "docs": sorted({c.doc for c in test_cases}),
-            "n_cases": len(test_cases),
-            "n_errors": sum("error" in o for o in outputs),
-            "timestamp": datetime.now().isoformat(timespec="seconds")
-        },
-        "results": outputs
-    }
+        return os.path.join(self.cache_dir, cache + ".json")
