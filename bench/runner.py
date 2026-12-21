@@ -8,8 +8,10 @@ import os
 class Runner():
     def __init__(self, system: RAGSystem, cache_dir: str = "runs/cache"):
         self.system = system
-        # TODO: AskMyPDF does os.chdir(root) before Runner is built, so this relative "runs/cache" may land inside ask-my-pdf. Fix later (anchor to __file__).
-        self.cache_dir = os.path.abspath(cache_dir)
+        # AskMyPDF does os.chdir(root) before Runner is built, so a relative cache_dir is anchored to the
+        # repo root (found from this file, which chdir can't move). An absolute cache_dir is kept as is.
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.cache_dir = os.path.join(repo_root, cache_dir)
         os.makedirs(self.cache_dir, exist_ok=True)
 
     def run(self, test_cases: list[TestCase]):
