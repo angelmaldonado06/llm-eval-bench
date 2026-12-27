@@ -1,52 +1,79 @@
-"""
-Prompts:
-- Chunk relevancy for context_precision@k
-    Output has to be: 
-    {
-    "verdicts": [
-        {"chunk": 1, "relevant": true}, 
-        {"chunk": 2, "relevant": false},
-        {"chunk": 3, "relevant": true}
-    ]
-    }
-was each retreived chunk usefule for answering the question?
-needs: question & chunks
-retruns ChunkRelevance
 
-needed for context_recall & Faithfulness
-- Break the the text into claims:
-    {
-    "claims": ["exercise improves heart health", "exercise improves sleep","exercise guarantees weight loss"]
-    }
-split each test into short, seperate facts. 
-returns Claims
+RELEVANCE_PROMPT = """
+    You are a strict evaluator. Your task is to check if each retrieved chunk is relevant to the question.
+    A chunk is relevant if it contains information needed to answer the question. A chunk that only shares the same topic, without that information, is NOT relevant.
+    Respond ONLY true or false to each chunk. Give one verdict for every chunk.
 
+    Your output should be in JSON format ONLY, NO ADDITIONAL INFORMATION:
+    {{
+        "verdicts": [
+            {{"chunk": 1, "relevant": true}},
+            {{"chunk": 2, "relevant": false}},
+            {{"chunk": 3, "relevant": true}}
+        ]
+    }}
 
-- are the claims supported by the retreived chunks
-    {
-    "verdicts": [
-        {"claim": "exercise improves heart health", "supported": true},
-        {"claim": "exercise improves sleep", "supported": true},
-        {"claim": "exercise guarantees weight loss", "supported": false}
-    ]
-    }
-is each claim backend by the retrieved chunks?
-needs: claims, chunks
-returns ClaimSupport
-
-
-answer correctness:
-{
- "score": 3,
- "reason": "The response correctly mentions heart health and sleep, but omits stress reduction and makes an incorrect claim about guaranteed weight loss."
-}
-
-how close is the app's answer to the reference answer?
-needs: question, reference answer(ground truth) generated answer
+    Chunks: {chunks}
+    Question: {question}
 
 """
 
-RELEVANCE_PROMPT = ""
-CLAIM_EXTRACTION_PROMPT = ""
-SUPPORT_PROMPT = ""
-CORRECTNESS_PROMPT = ""
+CLAIM_EXTRACTION_PROMPT = """
+    You are a strict evaluator. Your task is to break text into short, separate facts.
+    Each claim must make sense on its own, without the rest of the text.
+    Ignore page citations such as "(p. 3)": do not include them in any claim.
+    Your output should be in JSON format ONLY, NO ADDITIONAL INFORMATION:
+        {{
+            "claims": ["claim1", "claim2","claim3"]
+        }}
+
+    Example:
+        Text: Exercise improves heart health, sleep, and guarantees weight loss
+        Output:
+        {{
+            "claims": ["exercise improves heart health", "exercise improves sleep","exercise guarantees weight loss"]
+        }}
+
+    Break the following text into claims: {text}
+
+"""
+
+SUPPORT_PROMPT = """
+    You are a strict evaluator. Your task is to check if each claim is backed by the retrieved chunks.
+    A claim is supported only if the chunks state it or clearly imply it. Use ONLY the chunks: do not use your own knowledge, even if the claim is true.
+    Give one verdict for every claim.
+    Your output should be in JSON format ONLY, NO ADDITIONAL INFORMATION:
+        {{
+            "verdicts": [
+                {{"claim": "exercise improves heart health", "supported": true}},
+                {{"claim": "exercise improves sleep", "supported": true}},
+                {{"claim": "exercise guarantees weight loss", "supported": false}}
+            ]
+        }}
+
+    Claims: {claims}
+    Retrieved Chunks: {chunks}
+
+"""
+
+CORRECTNESS_PROMPT = """
+    You are a strict evaluator. Your task is to score 1-5 the correctness of the generated answer based on the question and ground truth.
+    You should give a reason of why you chose that specific score.
+    Use the following rubric for guidance in scoring:
+        - 5: Fully correct: All essential facts are correct and complete; no important omissions or factual errors.
+        - 4: Mostly correct: Minor omissions or inaccuracies that do not change the main answer.
+        - 3: Partially correct: Some correct information, but significant omissions or errors.
+        - 2: Mostly incorrect: Limited correct information, with major omissions or errors.
+        - 1: Incorrect: No meaningful correct information or an answer that contradicts the reference.
+
+    Your output should be in JSON format ONLY, NO ADDITIONAL INFORMATION:
+    {{
+        "score": 3,
+        "reason": "The response correctly mentions heart health and sleep, but omits stress reduction and makes an incorrect claim about guaranteed weight loss."
+    }}
+
+    Question: {question}
+    Ground Truth: {ground_truth}
+    Generated Answer: {answer}
+
+"""

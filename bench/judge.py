@@ -39,7 +39,8 @@ class Judge():
 
         self.judge = ChatOpenAI(model=self.model, temperature=self.temperature)
 
-    def ask(self, prompt: str, schema: ChunkRelevance | Claims | ClaimSupport | Correctness):
+    def ask(self, prompt: str, schema: ChunkRelevance | Claims | ClaimSupport | Correctness, **variables):
+        # variables fill the {blanks} in the prompt, e.g. ask(RELEVANCE_PROMPT, ChunkRelevance, question=..., chunks=...)
         template = ChatPromptTemplate([
             ("system", "You are a strict evaluator. Your response should be JSON only, NO extra text. {error}"),
             ("human", prompt)
@@ -48,7 +49,7 @@ class Judge():
         chain = template | self.judge | StrOutputParser()
         error=""
 
-        response = chain.invoke({"error":error})
+        response = chain.invoke({**variables, "error":error})
 
         for i in range(self.max_retries):
             try:
@@ -62,7 +63,7 @@ class Judge():
                     return None
                 print(f"Retrying...")
                 error += f"Try again: Fix your previous response {response} given the error {e}"
-                response = chain.invoke({"error":error})
+                response = chain.invoke({**variables, "error":error})
                 continue
 
         return validated_data
