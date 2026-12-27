@@ -1,3 +1,4 @@
+JUDGE_PROMPT_VERSION = "j1"  #change this whenever the wording of any prompt below changes
 
 RELEVANCE_PROMPT = """
     You are a strict evaluator. Your task is to check if each retrieved chunk is relevant to the question.
@@ -58,7 +59,7 @@ SUPPORT_PROMPT = """
 
 CORRECTNESS_PROMPT = """
     You are a strict evaluator. Your task is to score 1-5 the correctness of the generated answer based on the question and ground truth.
-    You should give a reason of why you chose that specific score.
+    First write the reason for your score, then give the score. The reason must come before the score in the JSON.
     Use the following rubric for guidance in scoring:
         - 5: Fully correct: All essential facts are correct and complete; no important omissions or factual errors.
         - 4: Mostly correct: Minor omissions or inaccuracies that do not change the main answer.
@@ -68,8 +69,8 @@ CORRECTNESS_PROMPT = """
 
     Your output should be in JSON format ONLY, NO ADDITIONAL INFORMATION:
     {{
-        "score": 3,
-        "reason": "The response correctly mentions heart health and sleep, but omits stress reduction and makes an incorrect claim about guaranteed weight loss."
+        "reason": "The response correctly mentions heart health and sleep, but omits stress reduction and makes an incorrect claim about guaranteed weight loss.",
+        "score": 3
     }}
 
     Question: {question}

@@ -25,8 +25,8 @@ class ClaimSupport(BaseModel):
     verdicts: list[ClaimVerdict] = Field(..., description="one verdict per claim")
 
 class Correctness(BaseModel):
+    reason: str = Field(..., description="short explanation of why the answer got this score, written before the score")
     score: int = Field(..., ge=1, le=5, description="1 = wrong or missing key facts, 5 = fully correct and complete")
-    reason: str = Field(..., description="short explanation of why the answer got this score")
 
 
 class Judge():
