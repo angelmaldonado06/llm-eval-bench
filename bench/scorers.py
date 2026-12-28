@@ -1,4 +1,4 @@
-from bench.judge import Judge, ChunkRelevance
+from bench.judge import *
 from bench.system import SystemOutput
 from bench.datasets import TestCase
 from bench.prompts import *
@@ -7,20 +7,23 @@ class Scorers():
     def __init__(self, judge: Judge):
         self.judge = judge
 
+    def _format_chunks(self, output: SystemOutput) -> str:
+        """One numbered text block: [1] text, [2] text, ..."""
+        lines = []
+        for i, chunk in enumerate(output.chunks, 1):
+            lines.append(f"[{i}] {chunk.text.strip()}")
+        return "\n\n".join(lines)
+
     def context_precision_at_k(self, test_case: TestCase, output: SystemOutput) -> float | None:
         """ How well the retreival system ranks relevant chunks? """
 
         if "unanswerable" in test_case.tags:
             return None
-
         
         if output.error_message or not output.chunks:
             return None
 
-        lines = []
-        for i, chunk in enumerate(output.chunks, 1):
-            lines.append(f"[{i}] {chunk.text.strip()}")
-        chunks = "\n\n".join(lines)
+        chunks = self._format_chunks(output)
 
         response = self.judge.ask(prompt=RELEVANCE_PROMPT, schema=ChunkRelevance, chunks=chunks, question=test_case.question)
 
@@ -46,28 +49,51 @@ class Scorers():
         score = precision_sum / num_relevant
         return round(score, 2)
     
-    def context_recall():
-        """
-        needs: ground truth & chunks
-        """
+    def context_recall(self, test_case: TestCase, output: SystemOutput) -> float | None:
+        """Do the retreived chunks contain enough information to support the facts in the ground truth answer?"""
 
-        return 0
+        if test_case.ground_truth is None or "unanswerable" in test_case.tags:
+            return None
+        
+        if output.error_message or not output.chunks:
+            return None
 
-    def faithfulness():
+        claims = self.judge.ask(prompt=CLAIM_EXTRACTION_PROMPT, schema=Claims, text=test_case.ground_truth)
+        if not claims or not claims.claims:
+            print("Judge didnt return any claims for the ground truth.")
+            return None
+
+        response = self.judge.ask(prompt=SUPPORT_PROMPT, schema=ClaimSupport, claims=claims.claims, chunks=self._format_chunks(output))
+        if not response or len(response.verdicts) != len(claims.claims):
+            print("Judge didnt reply or the verdicts are not equal to the number of claims.")
+            return None
+
+        total_claims = len(claims.claims)
+        supported_claims = sum(v.supported for v in response.verdicts)
+        score = supported_claims / total_claims
+
+        return round(score, 2)
+
+    def faithfulness(self, test_case: TestCase, output: SystemOutput) -> float | None:
         """
         needs: answer & chunks
         """
         return 0
 
-    def answer_correctness():
+    def answer_correctness(self, test_case: TestCase, output: SystemOutput) -> float | None:
         """
         needs: question, ground truth, and chunks
         """
         return 0
 
+
+
+
+
+
 if __name__ == "__main__":
     scorer = Scorers(judge=Judge())
-    print(scorer.context_precision_at_k(
+    print(scorer.context_recall(
         test_case=
             TestCase(
                 id="lease-01",
