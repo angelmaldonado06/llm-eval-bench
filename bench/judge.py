@@ -39,7 +39,7 @@ class Judge():
 
         self.judge = ChatOpenAI(model=self.model, temperature=self.temperature)
 
-    def ask(self, prompt: str, schema: ChunkRelevance | Claims | ClaimSupport | Correctness, **variables):
+    def ask(self, prompt: str, schema: ChunkRelevance | Claims | ClaimSupport | Correctness, **variables) -> ChunkRelevance | Claims | ClaimSupport | Correctness:
         # variables fill the {blanks} in the prompt, e.g. ask(RELEVANCE_PROMPT, ChunkRelevance, question=..., chunks=...)
         template = ChatPromptTemplate([
             ("system", "You are a strict evaluator. Your response should be JSON only, NO extra text. {error}"),
