@@ -73,12 +73,34 @@ class Scorers():
         score = supported_claims / total_claims
 
         return round(score, 2)
+    
 
     def faithfulness(self, test_case: TestCase, output: SystemOutput) -> float | None:
-        """
-        needs: answer & chunks
-        """
-        return 0
+        """ does the generated answer contains factual claims supported by the retreived information? """
+        output.answer = output.answer.lower()
+        if not output.answer or "i don't know based on the provided documents." in output.answer:
+            print("Judge didn't know based on the provided docs or there was no output answer")
+            return None
+
+        if output.error_message or not output.chunks:
+            print("output error message or there was no output chunks")
+            return None
+
+        claims = self.judge.ask(prompt=CLAIM_EXTRACTION_PROMPT, schema=Claims, text=output.answer)
+        if not claims or not claims.claims: 
+            print("Judge didnt return any claims for the generated answer.")
+            return None
+        
+        response = self.judge.ask(prompt=SUPPORT_PROMPT, schema=ClaimSupport, claims=claims.claims, chunks=self._format_chunks(output))
+        if not response or len(response.verdicts) != len(claims.claims):
+            print("Judge didnt reply or the verdicts are not equal to the number of claims.")
+            return None
+
+        total_claims = len(claims.claims)
+        supported_claims = sum(v.supported for v in response.verdicts)
+        score = supported_claims / total_claims
+
+        return round(score, 2)
 
     def answer_correctness(self, test_case: TestCase, output: SystemOutput) -> float | None:
         """
@@ -93,7 +115,7 @@ class Scorers():
 
 if __name__ == "__main__":
     scorer = Scorers(judge=Judge())
-    print(scorer.context_recall(
+    print(scorer.faithfulness(
         test_case=
             TestCase(
                 id="lease-01",
@@ -106,7 +128,7 @@ if __name__ == "__main__":
             ),
         output=
             SystemOutput(
-                answer="The monthly base rent in the first lease year is $4,250.00, which is due on the first day of each month from January 1, 2026, to December 31, 2026 (p. 3).",
+                answer="The monthly base rent in the first lease year is $4,250.00, which is due on the first day of each month from January 1, 2026, to December 31, 2026. The tenat also receivs a free parking pass(p. 3).",
                 chunks=[
                     {"text":"Lease.\n2.2 Renewal Option. Tenant may renew this Lease for one (1) additional term of twenty-four (24)\nmonths by giving Landlord written notice no earlier than 270 days and no later than 180 days\nbefore the end of the Initial Term. Rent during the renewal term will be ninety-five percent (95%) of\nthe then-current fair market rent, but never less than the Base Rent in effect during the final year of\nthe Initial Term.\n2.3 Holdover. If Tenant remains in possession after the term expires without Landlord's written\nconsent, Tenant will pay holdover rent equal to 150% of the Base Rent in effect immediately\nbefore expiration, prorated daily.","page":2},
                     {"text":"Commercial Lease Agreement - Suite 310, 2200 Alamo Street\nPage 3\nArticle 3. Rent and Deposits\n3.1 Base Rent. Tenant shall pay Base Rent according to the following schedule, due on the first\nday of each month without demand or offset:\nLease Year\nPeriod\nMonthly Base Rent\nAnnual Base Rent\nYear 1\nJan 1, 2026 - Dec 31, 2026\n$4,250.00\n$51,000.00\nYear 2\nJan 1, 2027 - Dec 31, 2027\n$4,377.50\n$52,530.00\nYear 3\nJan 1, 2028 - Dec 31, 2028\n$4,508.83\n$54,105.96\n3.2 Free Rent. Provided Tenant is not in default, Base Rent for the first two (2) months of the term\n(January and February 2026) is abated. Tenant remains responsible for all other charges during\nthe abatement period.\n3.3 Security Deposit. Upon signing, Tenant shall deliver a security deposit of $8,500.00, equal to","page":3},
