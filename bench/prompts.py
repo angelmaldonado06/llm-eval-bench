@@ -1,5 +1,3 @@
-JUDGE_PROMPT_VERSION = "j1"  #change this whenever the wording of any prompt below changes
-
 RELEVANCE_PROMPT = """
     You are a strict evaluator. Your task is to check if each retrieved chunk is relevant to the question.
     A chunk is relevant if it contains information needed to answer the question. A chunk that only shares the same topic, without that information, is NOT relevant.

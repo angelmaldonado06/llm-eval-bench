@@ -54,7 +54,6 @@ class Judge():
         for i in range(self.max_retries):
             try:
                 validated_data = schema.model_validate_json(response)
-                print("Validated!")
                 break
 
             except ValidationError as e:
@@ -68,9 +67,16 @@ class Judge():
 
         return validated_data
 
+    def get_judge(self):
+        return {
+            "model":self.model,
+            "temperature":self.temperature
+        }
+
 
 if __name__ == "__main__":
     judge = Judge()
 
-    validated_data = judge.ask(prompt="Break this sentence into claims: Exercise improves heart health, sleep, and guarantees weight loss. Your output should be JSON format: {{'claims': ['claim1', 'claim2']}}", schema=Claims)
-    print(validated_data)
+    print(judge.get_judge())
+    # validated_data = judge.ask(prompt="Break this sentence into claims: Exercise improves heart health, sleep, and guarantees weight loss. Your output should be JSON format: {{'claims': ['claim1', 'claim2']}}", schema=Claims)
+    # print(validated_data)
