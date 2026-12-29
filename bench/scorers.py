@@ -243,7 +243,7 @@ if __name__ == "__main__":
     """testing purposes"""
 
     scorer = Scorers(judge=Judge())
-    print(scorer.context_precision_at_k(test_case=
+    print(scorer.context_recall(test_case=
             TestCase(
                 id="lease-01",
                 question="What is the monthly base rent in the first lease year?",
@@ -267,4 +267,3 @@ if __name__ == "__main__":
                 error_message=None
             )
     ))
-
