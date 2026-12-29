@@ -14,7 +14,7 @@ class Runner():
         self.cache_dir = os.path.join(repo_root, cache_dir)
         os.makedirs(self.cache_dir, exist_ok=True)
 
-    def run(self, test_cases: list[TestCase]):
+    def run(self, test_cases: list[TestCase]) -> dict:
         #has the loop, the hit/miss check and the saving
 
         outputs = {}
@@ -26,7 +26,7 @@ class Runner():
                     output = SystemOutput.model_validate(json.load(f))
             else: 
                 try: 
-                    output = self.system.run(test_case)
+                    output = self.system.run(test_case) #call the app per question
                 except Exception as e:
                     output = SystemOutput(error_message=str(e))
                 if output.error_message is None:  # crashed answers are not cached
