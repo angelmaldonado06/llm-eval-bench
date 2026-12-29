@@ -4,18 +4,64 @@ from bench.datasets import TestCase
 from bench.prompts import *
 
 class Scorers():
+    """
+    The four metrics. Each scorer takes (test_case, output) and returns one score for one question.
+
+    return values (the same for all four):
+        a float from 0.0 to 1.0 = the score
+        None = no score: the question was skipped, or something failed (app crash, judge failure)
+        None is never 0.0. A real 0.0 means "scored, and it was bad".
+
+    Scorers never change test_case or output, and keep no state between calls.
+    """
+
     def __init__(self, judge: Judge):
+        """
+        judge: the Judge used for every metric. Scorers do not talk to a model directly, they only call judge.ask().
+        """
         self.judge = judge
 
     def _format_chunks(self, output: SystemOutput) -> str:
-        """One numbered text block: [1] text, [2] text, ..."""
+        """
+        Turn the retrieved chunks into one numbered text block for the judge prompts.
+        needs: output.chunks (in the order the app returned them, that order is the ranking)
+
+        example:
+            [1] text of the first chunk
+
+            [2] text of the second chunk
+
+        Numbering starts at 1 so the judge's verdicts line up with the chunk ranks.
+        """
         lines = []
         for i, chunk in enumerate(output.chunks, 1):
             lines.append(f"[{i}] {chunk.text.strip()}")
         return "\n\n".join(lines)
 
     def context_precision_at_k(self, test_case: TestCase, output: SystemOutput) -> float | None:
-        """ How well the retreival system ranks relevant chunks? """
+        """
+        How well does the retrieval put the relevant chunks first?
+        needs: question & chunks (in the order the app returned them)
+
+        context precision@k = sum of (P@k * rel_k) over every rank k / number of relevant chunks
+        where P@k = relevant chunks in the top k / k, and rel_k = 1 if the chunk at rank k is relevant, else 0
+        K = len(output.chunks), the number of chunks that actually came back (not the app's config)
+
+        example: verdicts [True, False, True] -> (1/1 + 0 + 2/3) / 2 = 0.83
+        order matters: [False, True, True, True] scores lower than [True, True, True, False]
+
+        steps:
+        judge labels every chunk relevant or not (one verdict per chunk, in order)
+        python loops over the verdicts and calculates the score
+
+        returns:
+            0.0 if no chunk is relevant
+            None if the question is unanswerable (skipped)
+            None if the app crashed or returned no chunks
+            None if the judge fails, or gives a different number of verdicts than chunks
+
+        prompts needed: relevance_prompt
+        """
 
         if "unanswerable" in test_case.tags:
             return None
@@ -46,11 +92,30 @@ class Scorers():
         if num_relevant == 0:
             return 0.0
         
-        score = precision_sum / num_relevant
-        return round(score, 2)
+        context_precision_at_k = precision_sum / num_relevant
+        return round(context_precision_at_k, 2)
     
     def context_recall(self, test_case: TestCase, output: SystemOutput) -> float | None:
-        """Do the retreived chunks contain enough information to support the facts in the ground truth answer?"""
+        """
+        Do the retrieved chunks contain enough information to support the facts in the ground truth answer?
+        needs: ground truth & chunks
+
+        context recall = supported ground truth claims / total ground truth claims
+
+        steps:
+        judge breaks the ground truth into separate claims
+        judge checks each claim against the chunks (using ONLY the chunks)
+        python counts the supported claims and calculates the score
+
+        low recall = retrieval missed the information, fix retrieval and not the prompt
+
+        returns:
+            None if the question is unanswerable (no ground truth, skipped)
+            None if the app crashed or returned no chunks
+            None if the judge fails, finds no claims, or gives a different number of verdicts than claims
+
+        prompts needed: claim_extraction_prompt, support_prompt
+        """
 
         if test_case.ground_truth is None or "unanswerable" in test_case.tags:
             return None
@@ -70,15 +135,35 @@ class Scorers():
 
         total_claims = len(claims.claims)
         supported_claims = sum(v.supported for v in response.verdicts)
-        score = supported_claims / total_claims
+        context_recall = supported_claims / total_claims
 
-        return round(score, 2)
+        return round(context_recall, 2)
     
 
     def faithfulness(self, test_case: TestCase, output: SystemOutput) -> float | None:
-        """ does the generated answer contains factual claims supported by the retreived information? """
-        output.answer = output.answer.lower()
-        if not output.answer or "i don't know based on the provided documents." in output.answer:
+        """
+        Are the claims in the generated answer supported by the retrieved chunks? Catches hallucinations.
+        needs: answer & chunks
+
+        faithfulness = supported answer claims / total answer claims
+
+        steps:
+        judge breaks the app's answer into separate claims (page citations like (p. 3) are ignored)
+        judge checks each claim against the chunks (using ONLY the chunks, not its own knowledge)
+        python counts the supported claims and calculates the score
+
+        it only checks the answer against the chunks, not against the ground truth (that is answer_correctness)
+        it is scored for unanswerable questions too: an invented answer should get a low score
+
+        returns:
+            None if the answer is empty or is an "I don't know" refusal (no claims to check, skipped)
+            None if the app crashed or returned no chunks
+            None if the judge fails, finds no claims, or gives a different number of verdicts than claims
+
+        prompts needed: claim_extraction_prompt, support_prompt
+        """
+        answer = output.answer.lower()
+        if not output.answer or "i don't know based on the provided documents." in answer:
             print("Judge didn't know based on the provided docs or there was no output answer")
             return None
 
@@ -98,24 +183,61 @@ class Scorers():
 
         total_claims = len(claims.claims)
         supported_claims = sum(v.supported for v in response.verdicts)
-        score = supported_claims / total_claims
+        faithfulness = supported_claims / total_claims
 
-        return round(score, 2)
+        return round(faithfulness, 2)
 
     def answer_correctness(self, test_case: TestCase, output: SystemOutput) -> float | None:
         """
-        needs: question, ground truth, and chunks
+        How accurately and completely the generated answer matches the factual information in the ground truth answer?
+        needs: question, ground truth, and generated answer (no chunks)
+
+        answer correctness = (s-1) / 4
+        where s ∊ {1, 2, 3, 4, 5}
+
+        answer_correctness = 1.00, s = 5 (fully correct)
+        answer_correctness = 0.75, s = 4 (Mostly correct)
+        answer_correctness = 0.50, s = 3 (Partially correct)
+        answer_correctness = 0.25, s = 2 (Mostly incorrect)
+        answer_correctness = 0.00, s = 1 (Incorrect)
+
+        unanswerable questions are scored too: there is no ground truth, so the judge is told that the
+        correct response is to decline. A correct refusal gets 5, an invented answer gets 1.
+
+        returns:
+            None if the app crashed
+            None if the judge fails
+
+        prompts needed: correctness_prompt
         """
-        return 0
+        # the app crashed: an error, not a score of 1
+        if output.error_message:
+            print("output error message, nothing to score.")
+            return None
 
+        # unanswerable questions have no ground truth: tell the judge that declining is the correct answer
+        ground_truth = test_case.ground_truth
+        if ground_truth is None:
+            ground_truth = "This question cannot be answered from the document. A correct response declines to answer or says that the answer is not available."
 
+        response = self.judge.ask(prompt=CORRECTNESS_PROMPT, schema=Correctness, question=test_case.question, ground_truth=ground_truth, answer=output.answer)
 
+        # the judge failed: an error, not a score of 0
+        if not response:
+            print("Judge didnt reply.")
+            return None
 
+        s = response.score
+
+        answer_correctness = (s-1) / 4
+        return round(answer_correctness, 2)
 
 
 if __name__ == "__main__":
+    """testing purposes"""
+
     scorer = Scorers(judge=Judge())
-    print(scorer.faithfulness(
+    print(scorer.answer_correctness(
         test_case=
             TestCase(
                 id="lease-01",
