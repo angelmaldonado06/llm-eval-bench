@@ -49,9 +49,10 @@ def test_context_precision_math(name, verdicts, expected):
     reply = ChunkRelevance(verdicts=[ChunkVerdict(chunk=i, relevant=v) for i, v in enumerate(verdicts, 1)])
     scorers = Scorers(FakeJudge([reply]))
 
-    score = scorers.context_precision_at_k(make_case(), make_output(len(verdicts)))
+    result = scorers.context_precision_at_k(make_case(), make_output(len(verdicts)))
 
-    assert score == expected
+    assert result.status == "ok"
+    assert result.value == expected
 
 
 # (name, is each ground truth claim supported by the chunks, hand-computed score)
@@ -76,9 +77,10 @@ def test_context_recall_math(name, supported, expected):
     ]
     scorers = Scorers(FakeJudge(replies))
 
-    score = scorers.context_recall(make_case(), make_output(3))
+    result = scorers.context_recall(make_case(), make_output(3))
 
-    assert score == expected
+    assert result.status == "ok"
+    assert result.value == expected
 
 
 def test_unanswerable_is_skipped():
@@ -86,5 +88,32 @@ def test_unanswerable_is_skipped():
     scorers = Scorers(FakeJudge([]))
     case = make_case(tags=("unanswerable",), ground_truth=None)
 
-    assert scorers.context_precision_at_k(case, make_output(3)) is None
-    assert scorers.context_recall(case, make_output(3)) is None
+    for result in [scorers.context_precision_at_k(case, make_output(3)), scorers.context_recall(case, make_output(3))]:
+        assert result.status == "skipped"
+        assert result.value is None
+
+
+def test_app_crash_is_an_error_not_a_skip():
+    # a crashed app has an empty answer: faithfulness must call that an error, not a skipped refusal
+    scorers = Scorers(FakeJudge([]))
+    crashed = SystemOutput(error_message="boom")
+
+    results = [
+        scorers.context_precision_at_k(make_case(), crashed),
+        scorers.context_recall(make_case(), crashed),
+        scorers.faithfulness(make_case(), crashed),
+        scorers.answer_correctness(make_case(), crashed),
+    ]
+
+    for result in results:
+        assert result.status == "error"
+        assert result.value is None
+
+
+def test_refusal_is_skipped_for_faithfulness():
+    scorers = Scorers(FakeJudge([]))
+    refusal = SystemOutput(answer="I don't know based on the provided documents.", chunks=[Chunk(text="t", page=1)])
+
+    result = scorers.faithfulness(make_case(), refusal)
+
+    assert result.status == "skipped"
