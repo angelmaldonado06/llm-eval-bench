@@ -18,10 +18,12 @@ class Runner():
         #has the loop, the hit/miss check and the saving
 
         outputs = {}
+        cache_hits = 0
         for i, test_case in enumerate(test_cases, 1):
 
             path=self.cache_path(test_case)
             if os.path.exists(path):
+                cache_hits += 1
                 with open(path) as f:
                     output = SystemOutput.model_validate(json.load(f))
             else: 
@@ -36,6 +38,9 @@ class Runner():
             outputs[test_case.id] = output
 
             print(f"{i}/{len(test_cases)} {test_case.id}" + ("" if output.error_message is None else " ERROR")) #prints progress to terminal
+
+        if cache_hits:  # makes a stale run visible: the app was not asked again for these
+            print(f"using cached answers for app_version {self.system.app_version} ({cache_hits}/{len(test_cases)} from cache)")
 
         return outputs
 
