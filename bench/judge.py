@@ -30,14 +30,12 @@ class Correctness(BaseModel):
 
 
 class Judge():
-    # TODO: gpt-4o-mini is temporary. It is also the model the app under test uses (same family as the app).
-    # Switch to a different family, one that accepts temperature 0, before calibration or the first real run.
-    def __init__(self, model: str = "gpt-4o-mini", temperature: float = 0.0, max_retries: int = 3):
+    def __init__(self, model: str = "gpt-6-luna", temperature: float = 0.0, max_retries: int = 3):
         self.model = model
-        self.temperature = temperature
+        self.temperature = temperature #gpt-6-luna does not support a temperature, but we will save this just in case
         self.max_retries = max_retries
 
-        self.judge = ChatOpenAI(model=self.model, temperature=self.temperature)
+        self.judge = ChatOpenAI(model=self.model)
 
     def ask(self, prompt: str, schema: ChunkRelevance | Claims | ClaimSupport | Correctness, **variables) -> ChunkRelevance | Claims | ClaimSupport | Correctness:
         # variables fill the {blanks} in the prompt, e.g. ask(RELEVANCE_PROMPT, ChunkRelevance, question=..., chunks=...)
