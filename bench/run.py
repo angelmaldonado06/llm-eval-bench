@@ -8,63 +8,9 @@ from bench.scorers import Scorers
 from bench.judge import Judge
 from datetime import datetime
 
-'''
- 
-write build_report() and save_report()
-
-build_report():
-{
-  "run_id": "2026-12-05_14-30-00",
-  "header": {
-    "app": "ask-my-pdf",
-    "app_version": "v2",
-    "description": "what changed in this version",
-    "dataset_version": "golden_v1",
-    "judge": {"model": "gpt-4o-mini", "temperature": 0.0}
-  },
-  "results": [
-    {
-    "id": "lease-01",
-    "system_output": {
-        "answer": "..",
-        "chunks": [{"text": "...", "page": 3}],
-        "latency": 0.0,
-        "error_message": null
-    },
-    "scores": {
-        "context_precision@k": {"value": 0.0, "status": "ok", "reason": null},
-        "context_recall": {"value": null, "status": "skipped", "reason": "unanswerable question, no ground truth"},
-        "faithfulness": {"value": null, "status": "error", "reason": "the judge did not reply, ..."},
-        "answer_correctness": {"value": 0.0, "status": "ok", "reason": null}
-      }
-    },
-    { "id": "lease-02", "...": "..." }   <- shorthand: one more full entry like the one above, one per question
-  ],
-  "summary": {
-    "averages": {"context_precision@k": 0.0, "context_recall": 0.0, "faithfulness": 0.0, "answer_correctness": 0.0},
-    "errors":  {"context_precision@k": 0, "context_recall": 0, "faithfulness": 0, "answer_correctness": 0},
-    "skipped": {"context_precision@k": 0, "context_recall": 0, "faithfulness": 0, "answer_correctness": 0},
-    "unreliable": false
-  }
-}
-
-summary, for each metric, looking at the status of that metric in every result:
-    averages = mean of the values with status ok (None if there are none)
-    errors = count of status error
-    skipped = count of status skipped
-    unreliable (one flag for the whole run) = true if any metric has errors / (ok + errors) above 5%
-
-build_report() reads the clock once: that one moment is the run_id (filename-safe, no colons).
-It takes an optional "now" so tests can pass a fixed time.
-
-save_report()
-- only writes the report to runs/<run_id>.json
-
-'''
-
 def build_summary(results):
     """
-    Turns the per-question results into the report summary, one metric at a time.
+    turns the per-question results into the report summary, one metric at a time.
     Reads only the status and value of each score, so it needs no judge and no app.
     averages = mean of the ok values (None if there are none)
     errors / skipped = how many questions had that status
@@ -91,22 +37,22 @@ def build_summary(results):
 
     return summary
 
-def build_report(header: dict, results:list[dict]) -> dict:
+def build_report(header: dict, results:list[dict], now: datetime | None = None) -> dict:
     summary = build_summary(results)
+    now = now or datetime.now()  
 
     run_report = {
-        "run_id":datetime.now().strftime("%Y-%m-%d_%H-%M-%S"),
+        "run_id":now.strftime("%Y-%m-%d_%H-%M-%S"),
         "header":header,
         "results":results,
         "summary": summary
-
     }
 
     return run_report
 
 def save_report(run_report: dict) -> str:
     # AskMyPDF does os.chdir(root), so a relative "runs/" would point into ask-my-pdf.
-    # Anchor to the repo root from this file instead (same trick as the Runner).
+    # Anchor to the repo root from this file instead
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     runs_dir = os.path.join(repo_root, "runs")
     os.makedirs(runs_dir, exist_ok=True)
@@ -119,14 +65,8 @@ def save_report(run_report: dict) -> str:
 
 def main():
     """
-    parse --app and --dataset
-    call registry.get() if app version is misisng refuse to run
-    load the dataset,
-    run the runner
-    run the scorers
-    call build report 
-    call save report
-    print short summary 
+    Runs one registered app over its dataset, scores every answer, then saves and prints the run report.
+    Nothing here names a specific app: a new app only needs a registry entry and an adapter.
     """
 
     parser = argparse.ArgumentParser()
@@ -136,14 +76,13 @@ def main():
     entry = get(args.app)
     test_cases = load_dataset(entry["dataset_path"])
 
-    ask_my_pdf_adapter = entry["adapter_class"](
+    adapter = entry["adapter_class"](
         root=entry["settings"]["root"],
         app_version=entry["app_version"]
     )
 
-    runner = Runner(system=ask_my_pdf_adapter)
-
-    outputs = runner.run(test_cases=test_cases) #dict
+    runner = Runner(system=adapter)
+    outputs = runner.run(test_cases=test_cases)
     judge=Judge()
     scorer = Scorers(judge=judge)
 
@@ -154,6 +93,7 @@ def main():
         "dataset_version":os.path.splitext(os.path.basename(entry["dataset_path"]))[0],
         "judge":judge.get_judge()
     }
+    
     results = []
     for test_case in test_cases:
         output = outputs[test_case.id]
@@ -177,9 +117,10 @@ def main():
     path = save_report(run_report)
 
     print(f"saved {path}")
-    for name, average in run_report["summary"]["averages"].items():
-        print(f"{name}: average={average}, errors={run_report['summary']['errors'][name]}, skipped={run_report['summary']['skipped'][name]}")
-    if run_report["summary"]["unreliable"]:
+    summary = run_report["summary"]
+    for name, average in summary["averages"].items():
+        print(f"{name}: average={average}, errors={summary['errors'][name]}, skipped={summary['skipped'][name]}")
+    if summary["unreliable"]:
         print("WARNING: this run is unreliable (a metric has more than 5% errors)")
 
 if __name__ == "__main__":
