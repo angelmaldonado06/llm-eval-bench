@@ -115,7 +115,7 @@ class Scorers():
         context recall = supported ground truth claims / total ground truth claims
 
         steps:
-        judge breaks the ground truth into separate claims
+        the ground truth claims come from the dataset (test_case.claims), so the judge does not extract them
         judge checks each claim against the chunks (using ONLY the chunks)
         python counts the supported claims and calculates the score
 
@@ -124,9 +124,10 @@ class Scorers():
         returns:
             skipped if the question is unanswerable (no ground truth)
             error if the app crashed or returned no chunks
-            error if the judge fails, finds no claims, or gives a different number of verdicts than claims
+            error if the dataset has no claims for the question
+            error if the judge fails or gives a different number of verdicts than claims
 
-        prompts needed: claim_extraction_prompt, support_prompt
+        prompts needed: support_prompt
         """
 
         if test_case.ground_truth is None or "unanswerable" in test_case.tags:
@@ -135,15 +136,14 @@ class Scorers():
         if output.error_message or not output.chunks:
             return ScoreResult(status="error", reason="the app crashed or returned no chunks")
 
-        claims = self.judge.ask(prompt=CLAIM_EXTRACTION_PROMPT, schema=Claims, text=test_case.ground_truth)
-        if not claims or not claims.claims:
-            return ScoreResult(status="error", reason="the judge did not return any claims for the ground truth")
+        if not test_case.claims:
+            return ScoreResult(status="error", reason="the dataset has no claims for this question")
 
-        response = self.judge.ask(prompt=SUPPORT_PROMPT, schema=ClaimSupport, claims=claims.claims, chunks=self._format_chunks(output))
-        if not response or len(response.verdicts) != len(claims.claims):
+        response = self.judge.ask(prompt=SUPPORT_PROMPT, schema=ClaimSupport, claims=test_case.claims, chunks=self._format_chunks(output))
+        if not response or len(response.verdicts) != len(test_case.claims):
             return ScoreResult(status="error", reason="the judge did not reply, or gave a different number of verdicts than claims")
 
-        total_claims = len(claims.claims)
+        total_claims = len(test_case.claims)
         supported_claims = sum(v.supported for v in response.verdicts)
         context_recall = supported_claims / total_claims
 
