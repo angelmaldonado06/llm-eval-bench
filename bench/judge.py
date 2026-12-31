@@ -30,9 +30,10 @@ class Correctness(BaseModel):
 
 
 class Judge():
-    def __init__(self, model: str = "gpt-6-luna", temperature: float = 0.0, max_retries: int = 3):
+    def __init__(self, model: str = "gpt-6-luna", max_retries: int = 3):
+        # gpt-6-luna does not accept a temperature, so none is set or recorded.
+        # If a future judge model does, add it here and to get_judge() together.
         self.model = model
-        self.temperature = temperature #gpt-6-luna does not support a temperature, but we will save this just in case
         self.max_retries = max_retries
 
         self.judge = ChatOpenAI(model=self.model)
@@ -66,10 +67,7 @@ class Judge():
         return validated_data
 
     def get_judge(self):
-        return {
-            "model":self.model,
-            "temperature":self.temperature
-        }
+        return {"model": self.model}
 
 
 if __name__ == "__main__":

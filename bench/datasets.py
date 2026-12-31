@@ -8,6 +8,7 @@ class TestCase(BaseModel):
     question: str = Field(..., description="question to test")
     doc: str = Field(..., description="name of the PDF this question is asked about")
     ground_truth: str | None = Field(None, description="the correct answer")
+    claims: list[str] = Field([], description="the ground truth split into separate facts, one per item (empty if unanswerable)")
     tags: list[str] = Field(..., description="category of question")
     source: str = Field("", description="where the answer can be found in the PDF (empty if unanswerable)")
     source_pages: list[int] = Field([], description="pages containing the answer")
