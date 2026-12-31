@@ -7,7 +7,7 @@ Every expected score was computed by hand (shown in the comments), rounded to 2 
 import pytest
 
 from bench.datasets import TestCase as Case
-from bench.judge import ChunkRelevance, ChunkVerdict, ClaimSupport, ClaimVerdict, Claims
+from bench.judge import ChunkRelevance, ChunkVerdict, ClaimSupport, ClaimVerdict
 from bench.scorers import Scorers
 from bench.system import Chunk, SystemOutput
 
@@ -22,8 +22,8 @@ class FakeJudge:
         return self.replies.pop(0)
 
 
-def make_case(tags=("fact",), ground_truth="some ground truth"):
-    return Case(id="q", question="a question?", doc="doc.pdf", ground_truth=ground_truth,
+def make_case(tags=("fact",), ground_truth="some ground truth", claims=()):
+    return Case(id="q", question="a question?", doc="doc.pdf", ground_truth=ground_truth, claims=list(claims),
                 tags=list(tags), source="s", source_pages=[1])
 
 
@@ -71,16 +71,23 @@ RECALL_CASES = [
 @pytest.mark.parametrize("name, supported, expected", RECALL_CASES)
 def test_context_recall_math(name, supported, expected):
     claim_names = [f"claim {i}" for i in range(len(supported))]
-    replies = [
-        Claims(claims=claim_names),
-        ClaimSupport(verdicts=[ClaimVerdict(claim=c, supported=s) for c, s in zip(claim_names, supported)]),
-    ]
-    scorers = Scorers(FakeJudge(replies))
+    reply = ClaimSupport(verdicts=[ClaimVerdict(claim=c, supported=s) for c, s in zip(claim_names, supported)])
+    scorers = Scorers(FakeJudge([reply]))
 
-    result = scorers.context_recall(make_case(), make_output(3))
+    result = scorers.context_recall(make_case(claims=claim_names), make_output(3))
 
     assert result.status == "ok"
     assert result.value == expected
+
+
+def test_recall_without_claims_is_an_error():
+    # the fake judge has no replies, so this also proves the judge is not asked
+    scorers = Scorers(FakeJudge([]))
+
+    result = scorers.context_recall(make_case(), make_output(3))
+
+    assert result.status == "error"
+    assert result.value is None
 
 
 def test_unanswerable_is_skipped():
