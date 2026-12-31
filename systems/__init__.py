@@ -7,7 +7,7 @@ REGISTRY = {
     "settings": {"root": "/Users/angelmaldonado/Documents/projects/ask-my-pdf"},
     "app_version": "v1",
     "description": "baseline",
-    "dataset_path": "data/golden_v1.jsonl"
+    "dataset_path": "data/golden_v2.jsonl"
   }
 }
 
