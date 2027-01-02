@@ -1,3 +1,5 @@
+import argparse, os, json, sys
+
 def compare(run_a: dict, run_b: dict) -> dict:
     output = {}
     if run_a["header"]["dataset_version"] != run_b["header"]["dataset_version"]:
@@ -71,20 +73,50 @@ def compare(run_a: dict, run_b: dict) -> dict:
     return output
 
 
-def load_run():
-    raise NotImplementedError("TODO")
+def load_run(path: str) -> dict:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        sys.exit(f"Error: could not read the run file {path}")
+
+
+def save_comparison(comparison: dict) -> str:
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    compare_dir = os.path.join(repo_root, "runs", "compare")
+    os.makedirs(compare_dir, exist_ok=True)
+
+    path = os.path.join(compare_dir, comparison["run_a"] + "_vs_" + comparison["run_b"] + ".json")
+    with open(path, "w") as f:
+        json.dump(comparison, f, indent=2)
+    return path
+
 
 def main():
-    """
-    reads the two paths from the command line
-    laods the json into dicts
-    calls comapre
-    then saves and prints
-    
-    
-    """
-    raise NotImplementedError("TODO")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--run_a", type=str, required=True, help="path of the baseline run report")
+    parser.add_argument("--run_b", type=str, required=True, help="path of the new run report")
+    args = parser.parse_args()
+
+    run_a = load_run(args.run_a)
+    run_b = load_run(args.run_b)
+
+    try:
+        comparison = compare(run_a, run_b)
+    except ValueError as error:
+        sys.exit(f"Error: {error}")
+
+    path = save_comparison(comparison)
+
+    print(f"saved {path}")
+    for warning in comparison["warnings"]:
+        print(f"WARNING: {warning}")
+    for name, result in comparison["metrics"].items():
+        print(f"{name}: difference={result['difference']}, matched={result['matched']}, {result['status']}")
+        print(f"  left out: {len(comparison['missing_questions'][name])} questions")
+    print(f"overall: {comparison['overall']}")
 
 
 if __name__ == "__main__":
+    #python -m bench.compare --run_a runs/<baseline>.json --run_b runs/<new>.json
     main()
